@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { formatUSD, getTodayString, getDateRangePresets, parseTelefono, buildTelefono, PREFIJOS_VZLA } from '../utils/helpers.js';
+import Modal from '../components/Modal.jsx';
 const { ipcRenderer } = window.require('electron');
 
 function PropietariosView({ catalogos, onActualizar, showToast }) {
@@ -59,6 +60,37 @@ function PropietariosView({ catalogos, onActualizar, showToast }) {
       showToast('Error: ' + err.message, 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Fusión de propietarios duplicados: aFusionar es el que desaparece, destinoFusion el que se conserva
+  const [aFusionar, setAFusionar] = useState(null);
+  const [destinoFusion, setDestinoFusion] = useState('');
+  const [fusionando, setFusionando] = useState(false);
+
+  // Nombre con sus cifras: distingue duplicados que se llaman igual
+  const conCifras = (p) => {
+    if (!p) return '';
+    const nc = (catalogos.choferes || []).filter(c => String(c.id_propietario) === String(p.id)).length;
+    const ng = (catalogos.gandolas || []).filter(g => String(g.id_propietario) === String(p.id)).length;
+    return `${p.nombre} (${nc} chofer${nc !== 1 ? 'es' : ''}, ${ng} gandola${ng !== 1 ? 's' : ''})`;
+  };
+
+  const confirmarFusion = async () => {
+    setFusionando(true);
+    try {
+      const res = await ipcRenderer.invoke('propietarios:fusionar', { idDestino: Number(destinoFusion), idOrigen: aFusionar.id });
+      if (!res.ok) return showToast(res.error || 'No se pudo fusionar', 'error');
+      const destino = propietarios.find(p => String(p.id) === String(destinoFusion));
+      showToast(`Fusionado en «${destino?.nombre}»: ${res.choferes} chofer(es), ${res.gandolas} gandola(s) y ${res.viajes} viaje(s) movidos` +
+        (res.choferesUnidos ? `; ${res.choferesUnidos} chofer(es) repetido(s) unido(s)` : ''));
+      setAFusionar(null);
+      setDestinoFusion('');
+      await onActualizar();
+    } catch (err) {
+      showToast('Error: ' + err.message, 'error');
+    } finally {
+      setFusionando(false);
     }
   };
 
@@ -303,7 +335,7 @@ function PropietariosView({ catalogos, onActualizar, showToast }) {
     return (
             <div key={p.id} className="card" style={{ padding: '20px', cursor: 'pointer' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <div onClick={() => verDetalle(p)} style={{ flex: 1 }}>
+                <div onClick={() => verDetalle(p)} style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontWeight: 700, fontSize: '16px', marginBottom: '4px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                     <span className="material-symbols-outlined" style={{ fontSize: '18px', color: 'var(--primary)' }}>domain</span>
                     {p.nombre}
@@ -314,7 +346,7 @@ function PropietariosView({ catalogos, onActualizar, showToast }) {
                       {p.telefono}
                     </div>
                   )}
-                  <div style={{ display: 'flex', gap: '12px', marginTop: '8px' }}>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 12px', marginTop: '8px' }}>
                     <span className="badge badge-blue">
                       <span className="material-symbols-outlined" style={{ fontSize: '14px', marginRight: '4px' }}>person</span>
                       {nChoferes} chofer{nChoferes !== 1 ? 'es' : ''}
@@ -329,6 +361,10 @@ function PropietariosView({ catalogos, onActualizar, showToast }) {
                   <button className="btn btn-secondary btn-sm" onClick={() => abrirFormProp(p)} title="Editar">
                     <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>edit</span>
                   </button>
+                  <button className="btn btn-secondary btn-sm" onClick={() => { setAFusionar(p); setDestinoFusion(''); }}
+                    title="Fusionar con otro propietario (para duplicados)" aria-label={`Fusionar ${p.nombre} con otro propietario`}>
+                    <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>merge</span>
+                  </button>
                   <button className="btn btn-secondary btn-sm" style={{ color: 'var(--tertiary)' }} onClick={() => eliminarPropietario(p)} title="Eliminar">
                     <span className="material-symbols-outlined" style={{ fontSize: '16px' }}>delete</span>
                   </button>
@@ -338,6 +374,36 @@ function PropietariosView({ catalogos, onActualizar, showToast }) {
           );
   })}
       </div>
+
+      {aFusionar && (
+        <Modal onClose={fusionando ? undefined : () => setAFusionar(null)} labelledBy="fusion-titulo" style={{ padding: '24px', gap: '14px', maxWidth: '520px' }}>
+          <h2 id="fusion-titulo" style={{ fontSize: '18px' }}>Fusionar «{conCifras(aFusionar)}»</h2>
+          <p style={{ fontSize: '14px', lineHeight: 1.5, color: 'var(--on-surface-variant)' }}>
+            Úsalo cuando el mismo propietario está repetido. Elige con cuál unirlo:
+          </p>
+          <div className="form-group">
+            <label className="form-label" htmlFor="fusion-destino">Se conserva</label>
+            <select id="fusion-destino" className="form-select" value={destinoFusion} onChange={e => setDestinoFusion(e.target.value)} data-autofocus>
+              <option value="">-- Seleccionar propietario --</option>
+              {propietarios.filter(p => p.id !== aFusionar.id).map(p => <option key={p.id} value={p.id}>{conCifras(p)}</option>)}
+            </select>
+          </div>
+          {destinoFusion && (
+            <ul style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--on-surface-variant)', paddingLeft: '18px' }}>
+              <li>Los choferes, gandolas, viajes, gastos y entregas de «{conCifras(aFusionar)}» pasan a «{conCifras(propietarios.find(p => String(p.id) === destinoFusion))}».</li>
+              <li>Si los dos tienen un chofer con el mismo nombre, se deja uno solo.</li>
+              <li>«{conCifras(aFusionar)}» se elimina. El cambio se sincroniza con la nube y las demás computadoras.</li>
+            </ul>
+          )}
+          <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
+            <button type="button" className="btn btn-secondary" onClick={() => setAFusionar(null)} disabled={fusionando}>Cancelar</button>
+            <button type="button" className="btn btn-primary" onClick={confirmarFusion} disabled={!destinoFusion || fusionando}>
+              <span className="material-symbols-outlined" style={{ fontSize: '18px' }}>merge</span>
+              {fusionando ? 'Fusionando…' : 'Fusionar'}
+            </button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 
