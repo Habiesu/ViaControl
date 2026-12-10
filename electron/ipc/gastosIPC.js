@@ -21,6 +21,9 @@ function registerGastosIPC() {
       if (tipo) {
         sql += " AND tipo = ?";
         params.push(tipo);
+      } else {
+        // Las compras al almacén no son gasto de taller: el gasto aparece al usar la pieza en un servicio
+        sql += " AND tipo != 'Compra_Inventario'";
       }
       if (fecha_desde) {
         sql += " AND fecha >= ?";

@@ -12,6 +12,7 @@ const SaldosPropietariosView = lazy(() => import('./views/SaldosPropietariosView
 const RutasView = lazy(() => import('./views/RutasView.jsx'));
 const GastosExtraView = lazy(() => import('./views/GastosExtraView.jsx'));
 const AjustesView = lazy(() => import('./views/AjustesView.jsx'));
+const InventarioView = lazy(() => import('./views/InventarioView.jsx'));
 
 const { ipcRenderer } = window.require('electron');
 
@@ -25,12 +26,13 @@ const TABS = {
   'propietarios':         { label: 'Propietarios, Choferes y Gandolas',          breadcrumb: 'Gestión',        icon: 'local_shipping',        nav: 'Propietarios y Choferes' },
   'rutas':                { label: 'Catálogo de Tarifas y Rutas Dinámicas',      breadcrumb: 'Catálogo',       icon: 'explore',               nav: 'Rutas y Tarifas' },
   'gastos_extra':         { label: 'Gastos de Mantenimiento, Taller y Flota',    breadcrumb: 'Mantenimiento',  icon: 'build',                 nav: 'Gastos de Taller y Flota' },
+  'inventario':           { label: 'Inventario de Repuestos y Servicios',        breadcrumb: 'Mantenimiento',  icon: 'inventory_2',           nav: 'Inventario' },
   'ajustes':              { label: 'Ajustes del Sistema',                        breadcrumb: 'Sistema',        icon: 'settings',              nav: 'Ajustes' },
 };
 
 const NAV_GROUPS = [
   ['nuevo-viaje', 'viajes', 'liquidacion', 'analisis', 'ier'],
-  ['saldos-propietarios', 'propietarios', 'rutas', 'gastos_extra'],
+  ['saldos-propietarios', 'propietarios', 'rutas', 'gastos_extra', 'inventario'],
 ];
 
 function AppContent({ onRegisterRefresh }) {
@@ -185,6 +187,7 @@ function AppContent({ onRegisterRefresh }) {
             )}
             {currentTab === 'rutas' && <RutasView {...viewProps} onActualizar={loadCatalogos} />}
             {currentTab === 'gastos_extra' && <GastosExtraView {...viewProps} />}
+            {currentTab === 'inventario' && <InventarioView {...viewProps} />}
             {currentTab === 'ajustes' && <AjustesView {...viewProps} theme={theme} onThemeChange={cambiarTema} />}
           </Suspense>
         </div>

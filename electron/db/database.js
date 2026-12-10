@@ -256,6 +256,55 @@ async function initDatabase() {
     await dbRun(`ALTER TABLE Aportes_Propietarios ADD COLUMN id_agente INTEGER`);
   }
 
+  // ─── Inventario (almacén de repuestos) ─────────────────────────────────────
+  // Las existencias no se guardan: son la suma de Movimientos_Inventario (cantidad con signo).
+  // Las referencias entre estas tablas van por uuid para no depender de ids locales al sincronizar.
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS Articulos (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      nombre TEXT NOT NULL,
+      categoria TEXT,
+      unidad TEXT DEFAULT 'pieza',
+      minimo REAL DEFAULT 0,
+      activo INTEGER DEFAULT 1,
+      notas TEXT,
+      creado_en TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS Movimientos_Inventario (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      fecha TEXT NOT NULL,
+      articulo_uuid TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      cantidad REAL NOT NULL,
+      costo_unitario REAL DEFAULT 0,
+      id_gandola TEXT,
+      servicio_uuid TEXT,
+      gasto_uuid TEXT,
+      id_agente INTEGER,
+      agente_uuid TEXT,
+      proveedor TEXT,
+      factura TEXT,
+      nota TEXT,
+      creado_en TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+  await dbRun(`
+    CREATE TABLE IF NOT EXISTS Servicios (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      fecha TEXT NOT NULL,
+      id_gandola TEXT NOT NULL,
+      tipo TEXT NOT NULL,
+      kilometraje REAL,
+      descripcion TEXT,
+      costo_adicional REAL DEFAULT 0,
+      costo_total REAL DEFAULT 0,
+      gasto_uuid TEXT,
+      creado_en TEXT DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   // Tabla de metadatos de sincronización
   await dbRun(`
     CREATE TABLE IF NOT EXISTS SyncMeta (
@@ -275,7 +324,10 @@ async function initDatabase() {
     'Gandolas',
     'Viajes',
     'Gastos_Extra',
-    'Aportes_Propietarios'
+    'Aportes_Propietarios',
+    'Articulos',
+    'Movimientos_Inventario',
+    'Servicios'
   ];
 
   for (const tabla of SYNC_TABLES) {
@@ -477,7 +529,10 @@ module.exports = {
     'Gandolas',
     'Viajes',
     'Gastos_Extra',
-    'Aportes_Propietarios'
+    'Aportes_Propietarios',
+    'Articulos',
+    'Movimientos_Inventario',
+    'Servicios'
   ]
 };
 

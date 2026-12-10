@@ -6,6 +6,7 @@ const { registerThemeIPC } = require('./themeIPC');
 const { registerSaldosIPC } = require('./saldosIPC');
 const { registerAjustesIPC } = require('./ajustesIPC');
 const { registerImportIPC } = require('./importIPC');
+const { registerInventarioIPC } = require('./inventarioIPC');
 const { registerAuthIPC } = require('../auth/authIPC');
 const { registerSyncIPC } = require('../sync/syncIPC');
 
@@ -20,6 +21,7 @@ function registerAllIPC() {
   registerAuthIPC();
   registerSyncIPC();
   registerImportIPC();
+  registerInventarioIPC();
 }
 
 module.exports = { registerAllIPC };

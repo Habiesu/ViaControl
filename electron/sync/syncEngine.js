@@ -10,7 +10,10 @@ const TABLE_MAPPING = {
   'Gandolas': 'gandolas',
   'Viajes': 'viajes',
   'Gastos_Extra': 'gastos_extra',
-  'Aportes_Propietarios': 'aportes_propietarios'
+  'Aportes_Propietarios': 'aportes_propietarios',
+  'Articulos': 'articulos',
+  'Movimientos_Inventario': 'movimientos_inventario',
+  'Servicios': 'servicios'
 };
 
 // Columnas de negocio específicas por tabla (excluyendo id, sync_status)
@@ -33,8 +36,29 @@ const TABLE_COLUMNS = {
   'Aportes_Propietarios': [
     'fecha', 'id_propietario', 'id_agente', 'propietario_uuid', 'agente_uuid', 'monto', 'concepto',
     'metodo_pago', 'referencia', 'notas'
-  ]
+  ],
+  'Articulos': ['nombre', 'categoria', 'unidad', 'minimo', 'activo', 'notas'],
+  'Movimientos_Inventario': [
+    'fecha', 'articulo_uuid', 'tipo', 'cantidad', 'costo_unitario', 'id_gandola', 'servicio_uuid',
+    'gasto_uuid', 'id_agente', 'agente_uuid', 'proveedor', 'factura', 'nota'
+  ],
+  'Servicios': ['fecha', 'id_gandola', 'tipo', 'kilometraje', 'descripcion', 'costo_adicional', 'costo_total', 'gasto_uuid']
 };
+
+/**
+ * true si Supabase responde que la tabla no existe (p. ej. las de inventario antes de ejecutar su SQL).
+ * Esas tablas se saltan sin romper la sincronización del resto; sus filas quedan pendientes hasta que existan.
+ */
+function tablaRemotaFalta(error) {
+  const msg = `${error?.code || ''} ${error?.message || ''}`;
+  return /PGRST205|42P01|does not exist|Could not find the table/i.test(msg);
+}
+const tablasAusentesAvisadas = new Set();
+function avisarTablaAusente(remoteTable) {
+  if (tablasAusentesAvisadas.has(remoteTable)) return;
+  tablasAusentesAvisadas.add(remoteTable);
+  console.warn(`[SyncEngine] La tabla "${remoteTable}" no existe en Supabase: se omite hasta crearla (ver supabase_inventario.sql).`);
+}
 
 async function resolveLocalForeignKeys(localTable, remote) {
   const row = { ...remote };
@@ -128,6 +152,7 @@ async function pushChanges(supabase, userId) {
           .upsert(payload, { onConflict: 'uuid' });
 
         if (error) {
+          if (tablaRemotaFalta(error)) { avisarTablaAusente(remoteTable); break; } // no reintentar fila a fila
           console.warn(`[SyncEngine] Error en push para ${localTable} (uuid: ${row.uuid}):`, error.message);
           continue;
         }
@@ -193,6 +218,7 @@ async function traerFilasRemotas(supabase, remoteTable, userId, lastSync) {
     let query = supabase.from(remoteTable).select('*').eq('user_id', userId);
     if (lastSync) query = query.gt('updated_at', lastSync);
     const { data, error } = await query.order('uuid').range(desde, desde + PAGINA - 1);
+    if (error && tablaRemotaFalta(error)) { avisarTablaAusente(remoteTable); return null; } // null = la tabla no existe en la nube
     if (error) throw new Error(`${remoteTable}: ${error.message}`);
     filas.push(...(data || []));
     if (!data || data.length < PAGINA) return filas;
@@ -302,6 +328,7 @@ async function analizarPrimeraSincronizacion(supabase, userId) {
     const { count, error } = await supabase
       .from(TABLE_MAPPING[t]).select('uuid', { count: 'exact', head: true })
       .eq('user_id', userId).is('deleted_at', null);
+    if (error && tablaRemotaFalta(error)) { avisarTablaAusente(TABLE_MAPPING[t]); nube[t] = 0; continue; }
     if (error) throw new Error(error.message);
     nube[t] = count || 0;
   }
@@ -333,7 +360,8 @@ async function reemplazarConNube(supabase, userId, rutaCopia) {
 
   const inicio = new Date().toISOString();
   const pulled = await dbTransaction(async () => {
-    for (const t of SYNC_TABLES) await dbRun(`DELETE FROM ${t}`);
+    // Una tabla que aún no existe en la nube (null) no se vacía: no habría con qué reemplazarla
+    for (const t of SYNC_TABLES) if (prefetched[t] !== null) await dbRun(`DELETE FROM ${t}`);
     const { pulledCount, failedCount } = await pullChanges(supabase, userId, null, prefetched);
     if (failedCount > 0) throw new Error(`${failedCount} registro(s) de la nube no se pudieron cargar; no se cambió nada.`);
     return pulledCount;

@@ -18,7 +18,8 @@ export const useAuth = () => useContext(AuthContext);
 const NOMBRES_TABLAS = {
   Viajes: 'Viajes', Gastos_Extra: 'Gastos', Aportes_Propietarios: 'Entregas de fondos',
   Propietarios: 'Propietarios', Choferes: 'Choferes', Gandolas: 'Gandolas',
-  Agentes: 'Agentes', Grupos_Propietarios: 'Grupos', Rutas: 'Rutas y tarifas'
+  Agentes: 'Agentes', Grupos_Propietarios: 'Grupos', Rutas: 'Rutas y tarifas',
+  Articulos: 'Artículos de inventario', Movimientos_Inventario: 'Movimientos de inventario', Servicios: 'Servicios de mantenimiento'
 };
 
 function resumenTexto(conteos) {
